@@ -3,7 +3,7 @@
 [![CI](https://github.com/MrSerhat/ScaleLake/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrSerhat/ScaleLake/actions/workflows/ci.yml)
 
 ScaleLake measures how a Parquet layout affects a daily sales query and verifies Delta Lake
-transactions and Apache Iceberg partition evolution. The Parquet benchmark checks two layouts
+transactions, Iceberg partition evolution and targeted file compaction. The Parquet benchmark checks two layouts
 against synthetic order totals for all 14 dates and collects Spark scan metrics.
 
 ## Review the project
@@ -17,6 +17,8 @@ against synthetic order totals for all 14 dates and collects Spark scan metrics.
   duplicate-batch suppression, rejection of an incompatible amount type and reads of earlier versions.
 - [Iceberg partition evolution evidence](evidence/iceberg-verification.json) shows both partition
   specifications, byte-identical original files and an unchanged historical date query.
+- [Iceberg compaction evidence](evidence/iceberg-compaction.json) shows six files consolidated
+  into one while preserving the table rows, a second partition and the prior snapshot.
 
 ## Run the benchmark
 
@@ -74,3 +76,17 @@ The report is written to `artifacts/iceberg-verification.json`. The first run do
 SHA-256-pinned Apache Iceberg 1.10.2 runtime jar for Spark 3.5 and Scala 2.12 to the ignored
 `artifacts/iceberg-jars` cache. Iceberg 1.10.2 supports the image's Java 11 runtime.
 GitHub Actions runs the same experiment.
+
+## Verify targeted Iceberg compaction
+
+```sh
+uv run --locked python -m scalelake iceberg-compact
+```
+
+The experiment writes eight one-order files across two daily partitions. Iceberg's
+`rewrite_data_files` procedure applies bin-pack compaction to January 7. The
+January 8 files stay byte-identical. The experiment verifies every row in the
+current and previous snapshots and runs the same compaction again to check that
+no new files or snapshot are created. The report is at
+`artifacts/iceberg-compaction.json`. The byte totals describe the active files in
+the target partition for this small fixture.

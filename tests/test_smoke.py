@@ -33,6 +33,17 @@ def test_cli_publishes_complete_report(monkeypatch, tmp_path):
     assert list(output.parent.iterdir()) == [output]
 
 
+@pytest.mark.parametrize(
+    "command,scenario", [("iceberg", "evolution"), ("iceberg-compact", "compaction")]
+)
+def test_iceberg_commands_select_the_expected_scenario(monkeypatch, tmp_path, command, scenario):
+    output = tmp_path / "result.json"
+    monkeypatch.setattr(sys, "argv", ["scalelake", command, "--output", str(output)])
+    monkeypatch.setattr(cli, "run_iceberg", lambda scenario="evolution": {"scenario": scenario})
+    cli.main()
+    assert json.loads(output.read_text()) == {"scenario": scenario}
+
+
 def test_failed_container_preserves_previous_report(monkeypatch, tmp_path):
     output = tmp_path / "result.json"
     output.write_text('{"previous": true}')

@@ -5,6 +5,7 @@ import json
 import platform
 import subprocess
 import tempfile
+from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
@@ -92,7 +93,7 @@ def run_delta():
     return {**spark_submit("delta_job.py", jars=jars), "delta": DELTA_VERSION}
 
 
-def run_iceberg():
+def run_iceberg(scenario="evolution"):
     jar = prepare_jar(
         PROJECT / "artifacts" / "iceberg-jars",
         group="org.apache.iceberg",
@@ -101,7 +102,8 @@ def run_iceberg():
         sha256=ICEBERG_JAR_SHA256,
         max_bytes=64 * 1024 * 1024,
     )
-    return {**spark_submit("iceberg_job.py", jars=(jar,)), "iceberg": ICEBERG_VERSION}
+    report = spark_submit("iceberg_job.py", arguments=("--scenario", scenario), jars=(jar,))
+    return {**report, "iceberg": ICEBERG_VERSION}
 
 
 def write_report(output, report):
@@ -125,6 +127,9 @@ def main():
     iceberg = commands.add_parser("iceberg", help="Verify Iceberg partition evolution")
     iceberg.add_argument("--output", type=Path, default=Path("artifacts/iceberg-verification.json"))
     iceberg.set_defaults(run=run_iceberg)
+    compact = commands.add_parser("iceberg-compact", help="Verify targeted Iceberg file compaction")
+    compact.add_argument("--output", type=Path, default=Path("artifacts/iceberg-compaction.json"))
+    compact.set_defaults(run=partial(run_iceberg, "compaction"))
     args = parser.parse_args()
     if args.command == "benchmark" and (
         not 140 <= args.rows <= 500_000 or not 1 <= args.repeats <= 8
