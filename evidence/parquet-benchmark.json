@@ -1,0 +1,67 @@
+{
+  "engine": "3.5.6",
+  "master": "local[2]",
+  "dataset": {
+    "id": "scalelake-orders",
+    "version": "1.0.0",
+    "source": "scalelake/fixture.py",
+    "classification": "synthetic-no-personal-data",
+    "format": "jsonl",
+    "rows": 200000,
+    "sha256": "372be0149c649363dfe8d32820b104c260a7bc5e24c9eeffb46e534a955cfab2"
+  },
+  "filter_date": "2025-01-07",
+  "daily_totals_verified": 14,
+  "query_result": {
+    "orders": 14286,
+    "amount_minor": 65201886
+  },
+  "warmup_pairs": 1,
+  "repeats": 3,
+  "runs": {
+    "flat": [
+      {
+        "seconds": 0.616111,
+        "selected_files": 4,
+        "selected_file_bytes": 1405913
+      },
+      {
+        "seconds": 0.997321,
+        "selected_files": 4,
+        "selected_file_bytes": 1405913
+      },
+      {
+        "seconds": 0.423076,
+        "selected_files": 4,
+        "selected_file_bytes": 1405913
+      }
+    ],
+    "date_partitioned": [
+      {
+        "seconds": 0.580975,
+        "selected_files": 1,
+        "selected_file_bytes": 98327
+      },
+      {
+        "seconds": 0.319298,
+        "selected_files": 1,
+        "selected_file_bytes": 98327
+      },
+      {
+        "seconds": 0.706932,
+        "selected_files": 1,
+        "selected_file_bytes": 98327
+      }
+    ]
+  },
+  "physical_plans": {
+    "date_partitioned": "*(2) HashAggregate(keys=[], functions=[count(1), sum(amount_minor#42L)], output=[orders#148L, amount_minor#150L])\n+- Exchange SinglePartition, ENSURE_REQUIREMENTS, [plan_id=375]\n   +- *(1) HashAggregate(keys=[], functions=[partial_count(1), partial_sum(amount_minor#42L)], output=[count#158L, sum#159L])\n      +- *(1) Project [amount_minor#42L]\n         +- *(1) ColumnarToRow\n            +- FileScan parquet [amount_minor#42L,event_date#43] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<scratch>/partitioned], PartitionFilters: [isnotnull(event_date#43), (event_date#43 = 2025-01-07)], PushedFilters: [], ReadSchema: struct<amount_minor:bigint>\n",
+    "flat": "*(2) HashAggregate(keys=[], functions=[count(1), sum(amount_minor#21L)], output=[orders#162L, amount_minor#164L])\n+- Exchange SinglePartition, ENSURE_REQUIREMENTS, [plan_id=416]\n   +- *(1) HashAggregate(keys=[], functions=[partial_count(1), partial_sum(amount_minor#21L)], output=[count#172L, sum#173L])\n      +- *(1) Project [amount_minor#21L]\n         +- *(1) Filter (isnotnull(event_date#20) AND (event_date#20 = 2025-01-07))\n            +- *(1) ColumnarToRow\n               +- FileScan parquet [event_date#20,amount_minor#21L] Batched: true, DataFilters: [isnotnull(event_date#20), (event_date#20 = 2025-01-07)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<scratch>/flat], PartitionFilters: [], PushedFilters: [IsNotNull(event_date), EqualTo(event_date,2025-01-07)], ReadSchema: struct<event_date:date,amount_minor:bigint>\n"
+  },
+  "medians_seconds": {
+    "flat": 0.616111,
+    "date_partitioned": 0.580975
+  },
+  "image": "apache/spark:3.5.6-python3@sha256:599722640c8a42ff5ecca329a3faa5371b3bd5c752b320776d5cdd1eed3441ac",
+  "host": "Windows-10-10.0.19045-SP0"
+}
