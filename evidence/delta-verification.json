@@ -1,0 +1,62 @@
+{
+  "engine": "3.5.6",
+  "master": "local[2]",
+  "scope": "synthetic orders on a temporary local Delta table",
+  "history": [
+    {
+      "version": 0,
+      "operation": "WRITE"
+    },
+    {
+      "version": 1,
+      "operation": "WRITE"
+    },
+    {
+      "version": 2,
+      "operation": "WRITE"
+    }
+  ],
+  "snapshots": {
+    "0": {
+      "order_ids": [
+        101,
+        102
+      ],
+      "orders": 2,
+      "amount_minor": 900
+    },
+    "1": {
+      "order_ids": [
+        101,
+        102,
+        103
+      ],
+      "orders": 3,
+      "amount_minor": 1375
+    },
+    "2": {
+      "order_ids": [
+        101,
+        102,
+        103,
+        104
+      ],
+      "orders": 4,
+      "amount_minor": 1500
+    }
+  },
+  "retry": {
+    "app_id": "scalelake-order-load",
+    "batch_id": 1,
+    "committed_version_unchanged": true
+  },
+  "schema_rejection": {
+    "error_class": "DELTA_FAILED_TO_MERGE_FIELDS",
+    "committed_version_unchanged": true,
+    "corrected_batch_id": 2,
+    "recovered_version": 2
+  },
+  "image": "apache/spark:3.5.6-python3@sha256:599722640c8a42ff5ecca329a3faa5371b3bd5c752b320776d5cdd1eed3441ac",
+  "host": "Windows-10-10.0.19045-SP0",
+  "delta": "3.3.3"
+}

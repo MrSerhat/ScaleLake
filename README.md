@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/MrSerhat/ScaleLake/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrSerhat/ScaleLake/actions/workflows/ci.yml)
 
-ScaleLake measures how a Parquet layout affects a daily sales query. It writes the same
-deterministic synthetic orders into flat files and files partitioned by order date, checks
-both layouts against source totals for all 14 dates, and collects Spark scan metrics.
+ScaleLake measures how a Parquet layout affects a daily sales query and verifies Delta Lake
+transaction behavior. The Parquet benchmark checks two layouts against synthetic order totals
+for all 14 dates and collects Spark scan metrics.
 
 ## Review the project
 
@@ -13,6 +13,8 @@ both layouts against source totals for all 14 dates, and collects Spark scan met
   four flat files and one date-partitioned file for January 7. Both layouts returned 14,286
   orders and 65,201,886 minor units.
 - [Python tests](tests/test_smoke.py) and [Spark integration workflow](.github/workflows/ci.yml)
+- [Delta transaction evidence](evidence/delta-verification.json) shows a successful append,
+  duplicate-batch suppression, rejection of an incompatible amount type and reads of earlier versions.
 
 ## Run the benchmark
 
@@ -33,5 +35,21 @@ files. Timings describe the local single-node experiment.
 uv run --locked python -m pytest -q
 ```
 
-The hosted workflow additionally runs Spark on a 14,000-row fixture and checks both query
-results and file selection.
+The hosted workflow runs the Parquet check on a 14,000-row fixture.
+
+## Verify Delta Lake
+
+```sh
+uv run --locked python -m scalelake delta
+```
+
+The experiment creates a local Delta Lake 3.3.3 table, retries a committed batch using
+the same application ID and batch version, then attempts an incompatible write. It
+checks that the retry and rejected write leave the table unchanged. A corrected batch
+commits, and versioned reads verify the exact orders and totals in versions 0, 1 and 2.
+The report is written to `artifacts/delta-verification.json`. GitHub Actions runs the same
+experiment.
+
+The first run downloads the two pinned Delta jars from Maven Central. The launcher verifies
+their SHA-256 hashes before mounting them in the Spark container. Verified jars remain in
+the ignored `artifacts/delta-jars` cache for offline reuse with the cached Spark image.
