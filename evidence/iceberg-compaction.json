@@ -1,0 +1,74 @@
+{
+  "engine": "3.5.6",
+  "master": "local[2]",
+  "scope": "synthetic orders in a temporary local Iceberg Hadoop catalog",
+  "target_date": "2025-01-07",
+  "target_partition": {
+    "files_before": 6,
+    "files_after": 1,
+    "file_bytes_before": 5904,
+    "file_bytes_after": 1075,
+    "order_ids": [
+      301,
+      302,
+      303,
+      304,
+      305,
+      306
+    ],
+    "orders": 6,
+    "amount_minor": 1125
+  },
+  "other_partition": {
+    "date": "2025-01-08",
+    "files": 2,
+    "files_byte_identical": true
+  },
+  "snapshots": {
+    "before": {
+      "id": "4727785084216071740",
+      "order_ids": [
+        301,
+        302,
+        303,
+        304,
+        305,
+        306,
+        307,
+        308
+      ],
+      "orders": 8,
+      "amount_minor": 1900
+    },
+    "after": {
+      "id": "4512481673011730804",
+      "parent_id": "4727785084216071740",
+      "order_ids": [
+        301,
+        302,
+        303,
+        304,
+        305,
+        306,
+        307,
+        308
+      ],
+      "orders": 8,
+      "amount_minor": 1900
+    }
+  },
+  "rewrite": {
+    "rewritten_data_files_count": 6,
+    "added_data_files_count": 1,
+    "rewritten_bytes_count": 5904,
+    "failed_data_files_count": 0,
+    "removed_delete_files_count": 0
+  },
+  "retry": {
+    "rewritten_files": 0,
+    "snapshot_unchanged": true
+  },
+  "image": "apache/spark:3.5.6-python3@sha256:599722640c8a42ff5ecca329a3faa5371b3bd5c752b320776d5cdd1eed3441ac",
+  "host": "Windows-10-10.0.19045-SP0",
+  "iceberg": "1.10.2"
+}

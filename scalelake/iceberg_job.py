@@ -1,5 +1,6 @@
-"""Verify snapshot reads and metadata-only partition evolution in Iceberg."""
+"""Verify Iceberg partition evolution, snapshots and targeted file compaction."""
 
+import argparse
 import hashlib
 import json
 from datetime import date
@@ -14,6 +15,9 @@ SCHEMA = "order_id BIGINT, event_date DATE, amount_minor BIGINT"
 FILTER_DATE = date(2025, 1, 7)
 INITIAL = [(201, FILTER_DATE, 650), (202, date(2025, 1, 8), 250)]
 APPEND = [(203, FILTER_DATE, 475), (204, date(2025, 1, 9), 125)]
+OTHER_DATE = date(2025, 1, 8)
+COMPACTION_ORDERS = [(300 + offset, FILTER_DATE, 100 + 25 * offset) for offset in range(1, 7)]
+COMPACTION_ORDERS.extend([(307, OTHER_DATE, 500), (308, OTHER_DATE, 275)])
 
 
 def append(spark, rows):
@@ -133,7 +137,113 @@ def verify(spark):
     }
 
 
+def partition_files(spark, day):
+    rows = spark.sql(
+        f"SELECT file_path, file_size_in_bytes FROM {TABLE}.files "
+        f"WHERE partition.order_day = DATE '{day}'"
+    ).collect()
+    return {row.file_path: row.file_size_in_bytes for row in rows}
+
+
+def rewrite_target_partition(spark):
+    return (
+        spark.sql(f"""
+        CALL lake.system.rewrite_data_files(
+            table => 'demo.orders',
+            strategy => 'binpack',
+            options => map(
+                'min-input-files', '2',
+                'target-file-size-bytes', '16777216',
+                'partial-progress.enabled', 'false'
+            ),
+            where => "event_date = DATE '{FILTER_DATE}'"
+        )
+        """)
+        .first()
+        .asDict()
+    )
+
+
+def verify_compaction(spark):
+    spark.sql("CREATE NAMESPACE lake.demo")
+    spark.sql(f"CREATE TABLE {TABLE} ({SCHEMA}) USING iceberg TBLPROPERTIES ('format-version'='2')")
+    spark.sql(f"ALTER TABLE {TABLE} ADD PARTITION FIELD days(event_date) AS order_day")
+    for order in COMPACTION_ORDERS:
+        append(spark, [order])
+    prior_id = spark.sql(f"SELECT snapshot_id FROM {TABLE}.refs WHERE name = 'main'").first()[0]
+    before_history = snapshots(spark)
+    before = partition_files(spark, FILTER_DATE)
+    outside = partition_files(spark, OTHER_DATE)
+    outside_hashes = fingerprints(outside)
+    target_orders = COMPACTION_ORDERS[:6]
+    if len(before) != 6 or len(outside) != 2 or read_orders(spark) != COMPACTION_ORDERS:
+        raise RuntimeError("Iceberg did not create the expected small-file fixture")
+
+    rewrite = rewrite_target_partition(spark)
+    after = partition_files(spark, FILTER_DATE)
+    after_history = snapshots(spark)
+    new_ids = after_history.keys() - before_history.keys()
+    if (
+        len(new_ids) != 1
+        or len(after) != 1
+        or not before.keys().isdisjoint(after)
+        or rewrite["rewritten_data_files_count"] != len(before)
+        or rewrite["added_data_files_count"] != len(after)
+        or partition_files(spark, OTHER_DATE) != outside
+        or fingerprints(outside) != outside_hashes
+    ):
+        raise RuntimeError("Iceberg rewrite did not compact only the target partition")
+    current_id = next(iter(new_ids))
+    latest = read_orders(spark)
+    historical = read_orders(spark, prior_id)
+    day_orders = read_orders(spark, filtered=True)
+    if (
+        after_history[current_id] != (prior_id, "replace")
+        or latest != COMPACTION_ORDERS
+        or historical != latest
+        or day_orders != target_orders
+    ):
+        raise RuntimeError("Iceberg compaction changed query results or historical data")
+
+    retry = rewrite_target_partition(spark)
+    if (
+        retry["rewritten_data_files_count"]
+        or retry["added_data_files_count"]
+        or snapshots(spark) != after_history
+        or partition_files(spark, FILTER_DATE) != after
+        or partition_files(spark, OTHER_DATE) != outside
+    ):
+        raise RuntimeError("Repeating Iceberg compaction changed an already compacted table")
+    return {
+        "engine": spark.version,
+        "master": spark.sparkContext.master,
+        "scope": "synthetic orders in a temporary local Iceberg Hadoop catalog",
+        "target_date": str(FILTER_DATE),
+        "target_partition": {
+            "files_before": len(before),
+            "files_after": len(after),
+            "file_bytes_before": sum(before.values()),
+            "file_bytes_after": sum(after.values()),
+            **summary(day_orders),
+        },
+        "other_partition": {
+            "date": str(OTHER_DATE),
+            "files": len(outside),
+            "files_byte_identical": True,
+        },
+        "snapshots": {
+            "before": {"id": str(prior_id), **summary(historical)},
+            "after": {"id": str(current_id), "parent_id": str(prior_id), **summary(latest)},
+        },
+        "rewrite": rewrite,
+        "retry": {"rewritten_files": 0, "snapshot_unchanged": True},
+    }
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scenario", choices=("evolution", "compaction"), default="evolution")
+    args = parser.parse_args()
     with TemporaryDirectory(prefix="scalelake-iceberg-") as scratch:
         spark = (
             SparkSession.builder.appName("ScaleLakeIcebergVerification")
@@ -151,7 +261,7 @@ def main():
         )
         spark.sparkContext.setLogLevel("ERROR")
         try:
-            report = verify(spark)
+            report = verify_compaction(spark) if args.scenario == "compaction" else verify(spark)
             print("SCALELAKE_RESULT=" + json.dumps(report), flush=True)
         finally:
             spark.stop()

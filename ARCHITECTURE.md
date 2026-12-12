@@ -96,3 +96,26 @@ flowchart LR
 The date query checks both snapshots across the layout change. The report contains
 snapshot IDs, file counts and order totals. The catalog and tables exist only inside
 the isolated Spark container for the duration of the exercise.
+
+## Iceberg file compaction
+
+A separate temporary Iceberg v2 fixture provides six source files for January 7
+and two source files for January 8. The procedure selects January 7 and groups
+small files with the bin-pack strategy. Partial-progress commits are disabled.
+The current snapshot gains one replacement file. The query checks every row in
+both snapshots, and byte fingerprints confirm that January 8 was excluded from
+the rewrite. A second call checks that the compacted partition produces no
+additional commit.
+
+```mermaid
+flowchart LR
+    A[Two daily partitions] --> B[Target one partition]
+    B --> C[Bin-pack rewrite]
+    C --> D[Compare current and historical rows]
+    C --> E[Check untouched file hashes]
+    D --> F[Repeat the rewrite and check the snapshot]
+```
+
+File counts and byte totals refer to the active snapshot. The historical snapshot
+retains access to its data files. The exercise uses no production tables and
+measures layout effects on a small local fixture.
