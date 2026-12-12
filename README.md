@@ -55,6 +55,8 @@ experiment.
 The first run downloads the two pinned Delta jars from Maven Central. The launcher verifies
 their SHA-256 hashes before mounting them in the Spark container. Verified jars remain in
 the ignored `artifacts/delta-jars` cache for offline reuse with the cached Spark image.
+Downloads can use the Google Cloud Maven Central mirror when the primary host responds
+with a rate limit or transient server error. Both routes use the same pinned checksums.
 
 ## Verify Apache Iceberg
 

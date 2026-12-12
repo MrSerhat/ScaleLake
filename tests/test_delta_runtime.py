@@ -1,5 +1,6 @@
 import hashlib
 from io import BytesIO
+from urllib.error import HTTPError
 
 import pytest
 
@@ -47,3 +48,28 @@ def test_maven_download_limit_prevents_cache_update(monkeypatch, tmp_path):
             max_bytes=5,
         )
     assert list(tmp_path.iterdir()) == []
+
+
+def test_maven_rate_limit_uses_verified_mirror(monkeypatch, tmp_path):
+    data = b"verified jar"
+    requests = []
+
+    def download(url, timeout):
+        requests.append(url)
+        if url.startswith(maven.MAVEN):
+            raise HTTPError(url, 429, "Too Many Requests", None, None)
+        return BytesIO(data)
+
+    monkeypatch.setattr(maven, "urlopen", download)
+    jar = maven.prepare_jar(
+        tmp_path,
+        group="org.apache.iceberg",
+        artifact="component",
+        version="1",
+        sha256=hashlib.sha256(data).hexdigest(),
+    )
+    assert jar.read_bytes() == data
+    assert requests == [
+        f"{mirror}/org/apache/iceberg/component/1/component-1.jar"
+        for mirror in (maven.MAVEN, maven.MAVEN_MIRROR)
+    ]
