@@ -23,3 +23,7 @@ jobs:
         run: uv run --locked python -m scalelake benchmark --rows 14000 --repeats 1
       - name: Show the verified benchmark evidence
         run: cat artifacts/parquet-benchmark.json
+      - name: Verify Delta writes and historical snapshots
+        run: uv run --locked python -m scalelake delta
+      - name: Show the verified Delta history
+        run: cat artifacts/delta-verification.json

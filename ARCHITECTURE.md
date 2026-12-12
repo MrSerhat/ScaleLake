@@ -53,3 +53,25 @@ network and allocates temporary scratch space for input and Parquet files. It ex
 schema, totals or scan failures. The launcher reports failures with a nonzero exit and
 replaces the report atomically after successful completion. Each invocation generates
 its own scratch data and can repeat the same input by using the same row count.
+
+## Delta transaction verification
+
+A temporary Delta table holds synthetic integer order IDs and amounts. A fixed application
+ID with monotonically increasing batch versions identifies the logical writes. Retrying a
+committed version exercises Delta's transaction tracking. Reading both the current snapshot
+and the transaction history verifies that the duplicate produces neither rows nor a commit.
+The schema check rejects a string amount at batch 2. After the corrected batch commits,
+`versionAsOf` resolves the earlier snapshots and the latest read verifies the recovered table.
+
+```mermaid
+flowchart LR
+    A[Version 0 initial orders] --> B[Version 1 append]
+    B --> C[Duplicate batch and invalid schema leave version 1]
+    C --> D[Version 2 corrected append]
+    D --> E[Verify snapshots 0 1 and 2]
+```
+
+The host fetches two fixed Maven artifacts and checks their SHA-256 hashes before updating
+the local jar cache. Spark uses the existing pinned image, read-only mounts and a networkless
+container. This exercise covers a single local writer and retained versions in one isolated
+run. Retention policies, object storage and multi-writer behavior are separate experiments.
