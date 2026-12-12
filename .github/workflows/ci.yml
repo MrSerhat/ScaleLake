@@ -35,3 +35,7 @@ jobs:
         run: uv run --locked python -m scalelake iceberg-compact
       - name: Show the verified Iceberg compaction
         run: cat artifacts/iceberg-compaction.json
+      - name: Verify Iceberg retention and orphan cleanup
+        run: uv run --locked python -m scalelake iceberg-maintenance
+      - name: Show the verified Iceberg maintenance
+        run: cat artifacts/iceberg-maintenance.json

@@ -3,12 +3,17 @@
 import argparse
 import hashlib
 import json
+import os
+import time
 from datetime import date
+from functools import partial
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
 from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
 
 TABLE = "lake.demo.orders"
 SCHEMA = "order_id BIGINT, event_date DATE, amount_minor BIGINT"
@@ -240,11 +245,127 @@ def verify_compaction(spark):
     }
 
 
+def orphan_candidates(spark, directory, cutoff, *, dry_run):
+    rows = spark.sql(f"""
+        CALL lake.system.remove_orphan_files(
+            table => 'demo.orders',
+            location => '{directory.as_uri()}',
+            older_than => TIMESTAMP '{cutoff}',
+            dry_run => {str(dry_run).lower()}
+        )
+        """).collect()
+    return {Path(unquote(urlsplit(row.orphan_file_location).path)) for row in rows}
+
+
+def verify_maintenance(spark, warehouse):
+    spark.sql("CREATE NAMESPACE lake.demo")
+    spark.sql(f"CREATE TABLE {TABLE} ({SCHEMA}) USING iceberg TBLPROPERTIES ('format-version'='2')")
+    oldest_rows = [(401, FILTER_DATE, 250)]
+    retained_rows = [(402, FILTER_DATE, 500)]
+    current_rows = [(403, FILTER_DATE, 750)]
+    append(spark, oldest_rows)
+    obsolete_files = files(spark)
+    for rows in (retained_rows, current_rows):
+        spark.createDataFrame(rows, SCHEMA).writeTo(TABLE).overwrite(F.lit(True))
+    history = snapshots(spark)
+    current_id = spark.sql(f"SELECT snapshot_id FROM {TABLE}.refs WHERE name = 'main'").first()[0]
+    retained_id = history[current_id][0]
+    expired_id = history[retained_id][0]
+    if (
+        len(history) != 3
+        or len(obsolete_files) != 1
+        or read_orders(spark, expired_id) != oldest_rows
+        or read_orders(spark, retained_id) != retained_rows
+        or read_orders(spark) != current_rows
+    ):
+        raise RuntimeError("Iceberg maintenance fixture did not contain three distinct versions")
+
+    expiration = (
+        spark.sql(f"""
+        CALL lake.system.expire_snapshots(
+            table => 'demo.orders',
+                snapshot_ids => array({expired_id}L),
+            older_than => TIMESTAMP '1970-01-01 00:00:00',
+            retain_last => 2
+        )
+        """)
+        .first()
+        .asDict()
+    )
+    expired_paths = [Path(unquote(urlsplit(uri).path)) for uri in obsolete_files]
+    retained_history = snapshots(spark)
+    if (
+        retained_history.keys() != {retained_id, current_id}
+        or expiration["deleted_data_files_count"] != len(expired_paths)
+        or any(path.exists() for path in expired_paths)
+        or read_orders(spark, retained_id) != retained_rows
+        or read_orders(spark) != current_rows
+    ):
+        raise RuntimeError("Iceberg snapshot expiration did not preserve the two retained versions")
+
+    directory = warehouse / "demo" / "orders" / "data"
+    live_files = sorted(directory.glob("*.parquet"))
+    if len(live_files) != 2:
+        raise RuntimeError("Expected one file for each retained snapshot in the temporary catalog")
+    before_hashes = fingerprints(path.as_uri() for path in live_files)
+    orphan = directory / "abandoned-write.parquet"
+    recent = directory / "recent-write.parquet"
+    copyfile(live_files[0], orphan)
+    copyfile(live_files[0], recent)
+    now = time.time()
+    seconds_per_day = 86400
+    old_timestamp = now - 7 * seconds_per_day
+    for path in (*live_files, orphan):
+        os.utime(path, (old_timestamp, old_timestamp))
+    cutoff = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(now - 3 * seconds_per_day))
+
+    dry_run = orphan_candidates(spark, directory, cutoff, dry_run=True)
+    if dry_run != {orphan} or not orphan.is_file():
+        raise RuntimeError("Iceberg dry run did not isolate the aged unreferenced file")
+    removed = orphan_candidates(spark, directory, cutoff, dry_run=False)
+    if (
+        removed != dry_run
+        or orphan.exists()
+        or not recent.is_file()
+        or fingerprints(path.as_uri() for path in live_files) != before_hashes
+        or orphan_candidates(spark, directory, cutoff, dry_run=True)
+        or snapshots(spark) != retained_history
+        or read_orders(spark, retained_id) != retained_rows
+        or read_orders(spark) != current_rows
+    ):
+        raise RuntimeError(
+            "Iceberg orphan cleanup failed to preserve the remaining files and reads"
+        )
+    return {
+        "engine": spark.version,
+        "master": spark.sparkContext.master,
+        "scope": "temporary single-writer Iceberg Hadoop catalog",
+        "expiration": {
+            "snapshots_before": len(history),
+            "snapshots_after": len(retained_history),
+            "deleted_obsolete_data_files": expiration["deleted_data_files_count"],
+        },
+        "orphan_cleanup": {
+            "minimum_age_days": 3,
+            "dry_run_candidates": sorted(path.name for path in dry_run),
+            "removed_files": sorted(path.name for path in removed),
+            "recent_unreferenced_file_preserved": True,
+            "referenced_files_byte_identical": len(live_files),
+            "repeat_candidates": 0,
+        },
+        "retained_snapshot": summary(retained_rows),
+        "current_snapshot": summary(current_rows),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scenario", choices=("evolution", "compaction"), default="evolution")
+    parser.add_argument(
+        "--scenario", choices=("evolution", "compaction", "maintenance"), default="evolution"
+    )
     args = parser.parse_args()
     with TemporaryDirectory(prefix="scalelake-iceberg-") as scratch:
+        warehouse = Path(scratch) / "warehouse"
         spark = (
             SparkSession.builder.appName("ScaleLakeIcebergVerification")
             .config("spark.ui.enabled", "false")
@@ -256,12 +377,17 @@ def main():
             )
             .config("spark.sql.catalog.lake", "org.apache.iceberg.spark.SparkCatalog")
             .config("spark.sql.catalog.lake.type", "hadoop")
-            .config("spark.sql.catalog.lake.warehouse", (Path(scratch) / "warehouse").as_uri())
+            .config("spark.sql.catalog.lake.warehouse", warehouse.as_uri())
             .getOrCreate()
         )
         spark.sparkContext.setLogLevel("ERROR")
         try:
-            report = verify_compaction(spark) if args.scenario == "compaction" else verify(spark)
+            scenarios = {
+                "evolution": partial(verify, spark),
+                "compaction": partial(verify_compaction, spark),
+                "maintenance": partial(verify_maintenance, spark, warehouse),
+            }
+            report = scenarios[args.scenario]()
             print("SCALELAKE_RESULT=" + json.dumps(report), flush=True)
         finally:
             spark.stop()

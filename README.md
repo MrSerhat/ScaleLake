@@ -19,6 +19,8 @@ against synthetic order totals for all 14 dates and collects Spark scan metrics.
   specifications, byte-identical original files and an unchanged historical date query.
 - [Iceberg compaction evidence](evidence/iceberg-compaction.json) shows six files consolidated
   into one while preserving the table rows, a second partition and the prior snapshot.
+- [Iceberg maintenance evidence](evidence/iceberg-maintenance.json) shows one expired snapshot
+  and one orphan removed after a dry run, with both retained snapshots readable.
 
 ## Run the benchmark
 
@@ -90,3 +92,16 @@ current and previous snapshots and runs the same compaction again to check that
 no new files or snapshot are created. The report is at
 `artifacts/iceberg-compaction.json`. The byte totals describe the active files in
 the target partition for this small fixture.
+
+## Verify Iceberg retention and cleanup
+
+```sh
+uv run --locked python -m scalelake iceberg-maintenance
+```
+
+The command creates its own temporary local table and commits three snapshots. It
+expires the oldest snapshot and verifies that the file unique to that snapshot
+is removed. An orphan dry run then lists exactly one aged unreferenced file.
+Cleanup removes that file and preserves a recent unreferenced file plus both
+aged referenced files. The report at `artifacts/iceberg-maintenance.json` records
+the two surviving query results and the empty follow-up dry run.

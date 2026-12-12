@@ -119,3 +119,14 @@ flowchart LR
 File counts and byte totals refer to the active snapshot. The historical snapshot
 retains access to its data files. The exercise uses no production tables and
 measures layout effects on a small local fixture.
+
+## Iceberg retention and orphan cleanup
+
+The maintenance scenario owns a temporary Hadoop catalog and the table data
+directory inside the networkless Spark container. Each overwrite produces a
+distinct snapshot and data file. Expiration selects the oldest snapshot by ID.
+The authorization boundary for orphan cleanup is that same fixture data directory.
+The exercise ages two live files and one unreferenced control file. A second
+unreferenced file remains recent. Cleanup proceeds only when a dry run returns
+exactly the aged unreferenced file. The final checks compare file hashes, snapshot
+metadata and the query results for both surviving versions.
