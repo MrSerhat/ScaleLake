@@ -1,7 +1,7 @@
 name: CI
 on: [push, pull_request]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -27,3 +27,7 @@ jobs:
         run: uv run --locked python -m scalelake delta
       - name: Show the verified Delta history
         run: cat artifacts/delta-verification.json
+      - name: Verify Iceberg partition evolution and snapshot reads
+        run: uv run --locked python -m scalelake iceberg
+      - name: Show the verified Iceberg snapshots
+        run: cat artifacts/iceberg-verification.json

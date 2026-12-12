@@ -1,0 +1,61 @@
+{
+  "engine": "3.5.6",
+  "master": "local[2]",
+  "scope": "synthetic orders in a temporary local Iceberg Hadoop catalog",
+  "snapshots": {
+    "initial": {
+      "id": "8120644845024415555",
+      "order_ids": [
+        201,
+        202
+      ],
+      "orders": 2,
+      "amount_minor": 900
+    },
+    "current": {
+      "id": "1415705061768947242",
+      "parent_id": "8120644845024415555",
+      "order_ids": [
+        201,
+        202,
+        203,
+        204
+      ],
+      "orders": 4,
+      "amount_minor": 1500
+    }
+  },
+  "partition_evolution": {
+    "snapshot_unchanged_after_ddl": true,
+    "original_files_byte_identical": true,
+    "original_files": 2,
+    "new_files": 2,
+    "original_spec_id": 0,
+    "new_spec_id": 1,
+    "new_partition_days": [
+      "2025-01-07",
+      "2025-01-09"
+    ]
+  },
+  "date_filter": {
+    "date": "2025-01-07",
+    "initial": {
+      "order_ids": [
+        201
+      ],
+      "orders": 1,
+      "amount_minor": 650
+    },
+    "current": {
+      "order_ids": [
+        201,
+        203
+      ],
+      "orders": 2,
+      "amount_minor": 1125
+    }
+  },
+  "image": "apache/spark:3.5.6-python3@sha256:599722640c8a42ff5ecca329a3faa5371b3bd5c752b320776d5cdd1eed3441ac",
+  "host": "Windows-10-10.0.19045-SP0",
+  "iceberg": "1.10.2"
+}

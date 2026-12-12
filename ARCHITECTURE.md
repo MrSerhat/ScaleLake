@@ -75,3 +75,24 @@ The host fetches two fixed Maven artifacts and checks their SHA-256 hashes befor
 the local jar cache. Spark uses the existing pinned image, read-only mounts and a networkless
 container. This exercise covers a single local writer and retained versions in one isolated
 run. Retention policies, object storage and multi-writer behavior are separate experiments.
+
+## Iceberg partition evolution
+
+The local Hadoop catalog stores a temporary Iceberg v2 table with three columns.
+A first append writes unpartitioned files under specification 0. The Iceberg SQL
+extension adds the hidden daily transform `days(event_date)` under specification 1.
+The experiment checks the metadata tables before and after the change. A second append
+creates a new snapshot with the initial snapshot as its parent. The current files table
+contains both specifications, and the original Parquet file hashes stay the same.
+
+```mermaid
+flowchart LR
+    A[Append to unpartitioned table] --> B[Initial snapshot and file hashes]
+    B --> C[Add daily partition field]
+    C --> D[Append data under new specification]
+    D --> E[Read both snapshots and verify original file hashes]
+```
+
+The date query checks both snapshots across the layout change. The report contains
+snapshot IDs, file counts and order totals. The catalog and tables exist only inside
+the isolated Spark container for the duration of the exercise.
