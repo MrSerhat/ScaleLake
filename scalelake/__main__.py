@@ -130,6 +130,13 @@ def main():
     compact = commands.add_parser("iceberg-compact", help="Verify targeted Iceberg file compaction")
     compact.add_argument("--output", type=Path, default=Path("artifacts/iceberg-compaction.json"))
     compact.set_defaults(run=partial(run_iceberg, "compaction"))
+    maintenance = commands.add_parser(
+        "iceberg-maintenance", help="Verify Iceberg retention and cleanup"
+    )
+    maintenance.add_argument(
+        "--output", type=Path, default=Path("artifacts/iceberg-maintenance.json")
+    )
+    maintenance.set_defaults(run=partial(run_iceberg, "maintenance"))
     args = parser.parse_args()
     if args.command == "benchmark" and (
         not 140 <= args.rows <= 500_000 or not 1 <= args.repeats <= 8

@@ -34,7 +34,12 @@ def test_cli_publishes_complete_report(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "command,scenario", [("iceberg", "evolution"), ("iceberg-compact", "compaction")]
+    "command,scenario",
+    [
+        ("iceberg", "evolution"),
+        ("iceberg-compact", "compaction"),
+        ("iceberg-maintenance", "maintenance"),
+    ],
 )
 def test_iceberg_commands_select_the_expected_scenario(monkeypatch, tmp_path, command, scenario):
     output = tmp_path / "result.json"

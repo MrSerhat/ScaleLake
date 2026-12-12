@@ -1,0 +1,39 @@
+{
+  "engine": "3.5.6",
+  "master": "local[2]",
+  "scope": "temporary single-writer Iceberg Hadoop catalog",
+  "expiration": {
+    "snapshots_before": 3,
+    "snapshots_after": 2,
+    "deleted_obsolete_data_files": 1
+  },
+  "orphan_cleanup": {
+    "minimum_age_days": 3,
+    "dry_run_candidates": [
+      "abandoned-write.parquet"
+    ],
+    "removed_files": [
+      "abandoned-write.parquet"
+    ],
+    "recent_unreferenced_file_preserved": true,
+    "referenced_files_byte_identical": 2,
+    "repeat_candidates": 0
+  },
+  "retained_snapshot": {
+    "order_ids": [
+      402
+    ],
+    "orders": 1,
+    "amount_minor": 500
+  },
+  "current_snapshot": {
+    "order_ids": [
+      403
+    ],
+    "orders": 1,
+    "amount_minor": 750
+  },
+  "image": "apache/spark:3.5.6-python3@sha256:599722640c8a42ff5ecca329a3faa5371b3bd5c752b320776d5cdd1eed3441ac",
+  "host": "Windows-10-10.0.19045-SP0",
+  "iceberg": "1.10.2"
+}
