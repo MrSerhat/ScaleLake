@@ -3,8 +3,8 @@
 [![CI](https://github.com/MrSerhat/ScaleLake/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrSerhat/ScaleLake/actions/workflows/ci.yml)
 
 ScaleLake measures how a Parquet layout affects a daily sales query and verifies Delta Lake
-transaction behavior. The Parquet benchmark checks two layouts against synthetic order totals
-for all 14 dates and collects Spark scan metrics.
+transactions and Apache Iceberg partition evolution. The Parquet benchmark checks two layouts
+against synthetic order totals for all 14 dates and collects Spark scan metrics.
 
 ## Review the project
 
@@ -15,6 +15,8 @@ for all 14 dates and collects Spark scan metrics.
 - [Python tests](tests/test_smoke.py) and [Spark integration workflow](.github/workflows/ci.yml)
 - [Delta transaction evidence](evidence/delta-verification.json) shows a successful append,
   duplicate-batch suppression, rejection of an incompatible amount type and reads of earlier versions.
+- [Iceberg partition evolution evidence](evidence/iceberg-verification.json) shows both partition
+  specifications, byte-identical original files and an unchanged historical date query.
 
 ## Run the benchmark
 
@@ -53,3 +55,20 @@ experiment.
 The first run downloads the two pinned Delta jars from Maven Central. The launcher verifies
 their SHA-256 hashes before mounting them in the Spark container. Verified jars remain in
 the ignored `artifacts/delta-jars` cache for offline reuse with the cached Spark image.
+
+## Verify Apache Iceberg
+
+```sh
+uv run --locked python -m scalelake iceberg
+```
+
+The experiment creates an unpartitioned Iceberg v2 table in a temporary local Hadoop catalog,
+adds a daily partition field and appends two orders. It verifies that the partition change
+leaves the current snapshot and file list unchanged. The append retains the original files
+byte for byte and writes new files under the daily specification. Reading the original
+snapshot returns its original rows and date total.
+
+The report is written to `artifacts/iceberg-verification.json`. The first run downloads the
+SHA-256-pinned Apache Iceberg 1.10.2 runtime jar for Spark 3.5 and Scala 2.12 to the ignored
+`artifacts/iceberg-jars` cache. Iceberg 1.10.2 supports the image's Java 11 runtime.
+GitHub Actions runs the same experiment.

@@ -27,3 +27,7 @@ jobs:
         run: uv run --locked python -m scalelake delta
       - name: Show the verified Delta history
         run: cat artifacts/delta-verification.json
+      - name: Verify Iceberg partition evolution and snapshot reads
+        run: uv run --locked python -m scalelake iceberg
+      - name: Show the verified Iceberg snapshots
+        run: cat artifacts/iceberg-verification.json

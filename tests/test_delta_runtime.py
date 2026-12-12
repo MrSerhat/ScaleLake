@@ -3,7 +3,7 @@ from io import BytesIO
 
 import pytest
 
-from scalelake import delta_runtime
+from scalelake import delta_runtime, maven
 
 
 def test_delta_fetch_verifies_and_reuses_jars(monkeypatch, tmp_path):
@@ -15,12 +15,12 @@ def test_delta_fetch_verifies_and_reuses_jars(monkeypatch, tmp_path):
         downloads.append(url)
         return BytesIO(data)
 
-    monkeypatch.setattr(delta_runtime, "urlopen", download)
+    monkeypatch.setattr(maven, "urlopen", download)
     jars = delta_runtime.prepare_delta_jars(tmp_path)
     assert jars[0].read_bytes() == data
     assert delta_runtime.prepare_delta_jars(tmp_path) == jars
     assert downloads == [
-        f"{delta_runtime.MAVEN}/component/{delta_runtime.DELTA_VERSION}/{jars[0].name}"
+        f"{maven.MAVEN}/io/delta/component/{delta_runtime.DELTA_VERSION}/{jars[0].name}"
     ]
 
 
@@ -28,7 +28,22 @@ def test_delta_fetch_rejects_unverified_jar(monkeypatch, tmp_path):
     monkeypatch.setattr(
         delta_runtime, "JARS", {"component": hashlib.sha256(b"expected").hexdigest()}
     )
-    monkeypatch.setattr(delta_runtime, "urlopen", lambda *args, **kwargs: BytesIO(b"wrong bytes"))
+    monkeypatch.setattr(maven, "urlopen", lambda *args, **kwargs: BytesIO(b"wrong bytes"))
     with pytest.raises(ValueError, match="SHA-256 check"):
         delta_runtime.prepare_delta_jars(tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_maven_download_limit_prevents_cache_update(monkeypatch, tmp_path):
+    data = b"123456"
+    monkeypatch.setattr(maven, "urlopen", lambda *args, **kwargs: BytesIO(data))
+    with pytest.raises(ValueError, match="exceeded its download limit"):
+        maven.prepare_jar(
+            tmp_path,
+            group="org.apache.iceberg",
+            artifact="component",
+            version="1",
+            sha256=hashlib.sha256(data).hexdigest(),
+            max_bytes=5,
+        )
     assert list(tmp_path.iterdir()) == []

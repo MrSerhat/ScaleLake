@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from scalelake.delta_runtime import DELTA_VERSION, prepare_delta_jars
+from scalelake.maven import prepare_jar
 
 PROJECT = Path(__file__).resolve().parents[1]
 SPARK_IMAGE = (
@@ -16,6 +17,8 @@ SPARK_IMAGE = (
     "599722640c8a42ff5ecca329a3faa5371b3bd5c752b320776d5cdd1eed3441ac"
 )
 RESULT = "SCALELAKE_RESULT="
+ICEBERG_VERSION = "1.10.2"
+ICEBERG_JAR_SHA256 = "c562d482dcd16b666e808b755469fbc4b2604284b41622c9d87e2c02b7cc6c5f"
 
 
 def spark_submit(script, *, arguments=(), jars=()):
@@ -42,7 +45,7 @@ def spark_submit(script, *, arguments=(), jars=()):
         f"type=bind,source={PROJECT / 'scalelake'},target=/project/scalelake,readonly",
     ]
     for jar in jars:
-        args.extend(["--mount", f"type=bind,source={jar},target=/delta/{jar.name},readonly"])
+        args.extend(["--mount", f"type=bind,source={jar},target=/jars/{jar.name},readonly"])
     args.extend(
         [
             SPARK_IMAGE,
@@ -54,7 +57,7 @@ def spark_submit(script, *, arguments=(), jars=()):
         ]
     )
     if jars:
-        args.extend(["--jars", ",".join(f"/delta/{jar.name}" for jar in jars)])
+        args.extend(["--jars", ",".join(f"/jars/{jar.name}" for jar in jars)])
     args.extend([f"/project/scalelake/{script}", *arguments])
     try:
         result = subprocess.run(
@@ -66,7 +69,10 @@ def spark_submit(script, *, arguments=(), jars=()):
         )
         raise
     if result.returncode:
-        raise RuntimeError(f"Spark container exited {result.returncode}\n{result.stderr[-5000:]}")
+        raise RuntimeError(
+            f"Spark container exited {result.returncode}\n"
+            f"{result.stderr[-4000:]}\n{result.stdout[-3000:]}"
+        )
     for line in result.stdout.splitlines():
         if line.startswith(RESULT):
             return {
@@ -86,6 +92,18 @@ def run_delta():
     return {**spark_submit("delta_job.py", jars=jars), "delta": DELTA_VERSION}
 
 
+def run_iceberg():
+    jar = prepare_jar(
+        PROJECT / "artifacts" / "iceberg-jars",
+        group="org.apache.iceberg",
+        artifact="iceberg-spark-runtime-3.5_2.12",
+        version=ICEBERG_VERSION,
+        sha256=ICEBERG_JAR_SHA256,
+        max_bytes=64 * 1024 * 1024,
+    )
+    return {**spark_submit("iceberg_job.py", jars=(jar,)), "iceberg": ICEBERG_VERSION}
+
+
 def write_report(output, report):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as staging:
@@ -103,13 +121,17 @@ def main():
     benchmark.add_argument("--output", type=Path, default=Path("artifacts/parquet-benchmark.json"))
     delta = commands.add_parser("delta", help="Verify Delta writes, replay and time travel")
     delta.add_argument("--output", type=Path, default=Path("artifacts/delta-verification.json"))
+    delta.set_defaults(run=run_delta)
+    iceberg = commands.add_parser("iceberg", help="Verify Iceberg partition evolution")
+    iceberg.add_argument("--output", type=Path, default=Path("artifacts/iceberg-verification.json"))
+    iceberg.set_defaults(run=run_iceberg)
     args = parser.parse_args()
     if args.command == "benchmark" and (
         not 140 <= args.rows <= 500_000 or not 1 <= args.repeats <= 8
     ):
         benchmark.error("Use 140–500000 rows and 1–8 repetitions")
     try:
-        report = run_spark(args.rows, args.repeats) if args.command == "benchmark" else run_delta()
+        report = run_spark(args.rows, args.repeats) if args.command == "benchmark" else args.run()
         write_report(args.output, report)
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"{error}\n")
