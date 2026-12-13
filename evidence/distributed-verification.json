@@ -1,0 +1,86 @@
+{
+  "scope": "single Docker host, two Spark worker containers and two replicated HDFS DataNodes",
+  "environment": {
+    "host": "Windows",
+    "spark": "3.5.6",
+    "hadoop": "Hadoop 3.4.3"
+  },
+  "dataset": {
+    "id": "scalelake-orders",
+    "version": "1.0.0",
+    "source": "scalelake/fixture.py",
+    "classification": "synthetic-no-personal-data",
+    "format": "jsonl",
+    "rows": 14000,
+    "sha256": "c4178fcf9380de5f8650ae2936a8e87fe53ca93e5047c66e5b689d9c1f4a5465"
+  },
+  "executors": [
+    "worker-a",
+    "worker-b"
+  ],
+  "live_datanodes_before": 2,
+  "live_datanodes_after": 1,
+  "hdfs_blocks_verified": 15,
+  "daily_totals": {
+    "2025-01-02": {
+      "orders": 1000,
+      "amount_minor": 3881000
+    },
+    "2025-01-11": {
+      "orders": 1000,
+      "amount_minor": 3890000
+    },
+    "2025-01-10": {
+      "orders": 1000,
+      "amount_minor": 3889000
+    },
+    "2025-01-01": {
+      "orders": 1000,
+      "amount_minor": 3880000
+    },
+    "2025-01-04": {
+      "orders": 1000,
+      "amount_minor": 3883000
+    },
+    "2025-01-13": {
+      "orders": 1000,
+      "amount_minor": 3883000
+    },
+    "2025-01-05": {
+      "orders": 1000,
+      "amount_minor": 3884000
+    },
+    "2025-01-14": {
+      "orders": 1000,
+      "amount_minor": 3884000
+    },
+    "2025-01-09": {
+      "orders": 1000,
+      "amount_minor": 3888000
+    },
+    "2025-01-07": {
+      "orders": 1000,
+      "amount_minor": 3886000
+    },
+    "2025-01-08": {
+      "orders": 1000,
+      "amount_minor": 3887000
+    },
+    "2025-01-06": {
+      "orders": 1000,
+      "amount_minor": 3885000
+    },
+    "2025-01-12": {
+      "orders": 1000,
+      "amount_minor": 3891000
+    },
+    "2025-01-03": {
+      "orders": 1000,
+      "amount_minor": 3882000
+    }
+  },
+  "write_and_query_seconds": 49.894707,
+  "read_after_loss_seconds": 25.815894,
+  "recovery_totals_match": true,
+  "cluster_removed": true
+}

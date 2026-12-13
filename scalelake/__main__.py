@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from scalelake.delta_runtime import DELTA_VERSION, prepare_delta_jars
+from scalelake.distributed import verify_distributed
 from scalelake.maven import prepare_jar
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -137,13 +138,25 @@ def main():
         "--output", type=Path, default=Path("artifacts/iceberg-maintenance.json")
     )
     maintenance.set_defaults(run=partial(run_iceberg, "maintenance"))
+    distributed = commands.add_parser(
+        "distributed", help="Verify two Spark workers and replicated HDFS"
+    )
+    distributed.add_argument("--rows", type=int, default=14_000)
+    distributed.add_argument(
+        "--output", type=Path, default=Path("artifacts/distributed-verification.json")
+    )
     args = parser.parse_args()
     if args.command == "benchmark" and (
         not 140 <= args.rows <= 500_000 or not 1 <= args.repeats <= 8
     ):
         benchmark.error("Use 140–500000 rows and 1–8 repetitions")
     try:
-        report = run_spark(args.rows, args.repeats) if args.command == "benchmark" else args.run()
+        if args.command == "benchmark":
+            report = run_spark(args.rows, args.repeats)
+        elif args.command == "distributed":
+            report = verify_distributed(SPARK_IMAGE, args.rows)
+        else:
+            report = args.run()
         write_report(args.output, report)
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"{error}\n")

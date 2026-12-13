@@ -130,3 +130,35 @@ The exercise ages two live files and one unreferenced control file. A second
 unreferenced file remains recent. Cleanup proceeds only when a dry run returns
 exactly the aged unreferenced file. The final checks compare file hashes, snapshot
 metadata and the query results for both surviving versions.
+
+## Distributed Spark and HDFS
+
+```mermaid
+flowchart LR
+    A[Deterministic input and control totals] --> D[Spark driver]
+    D --> M[Spark standalone master]
+    M --> W1[Spark worker A]
+    M --> W2[Spark worker B]
+    D --> N[HDFS NameNode]
+    W1 --> N
+    W2 --> N
+    N --> H1[HDFS DataNode A]
+    N --> H2[HDFS DataNode B]
+```
+
+One Spark driver submits two simultaneous barrier tasks and validates that their worker hostnames
+are different. The SQL workload parses JSONL, redistributes data by event date, and writes Parquet
+under the HDFS URI. All 14 daily results are compared with independently calculated counts and
+integer minor-unit totals. The verifier measures write plus query and then a separate read on the
+remaining replica. The runs have different operations and are reported independently.
+
+The original input and Parquet blocks have two live replicas on the fresh cluster. After one
+DataNode stops, the verifier waits for the NameNode's reported live membership to change, confirms
+one live replica of every block, and starts a separate application against those files. It
+checks the same source checksum and all expected totals. This tests a DataNode failure on one
+physical host. The NameNode, Spark master, network and host are shared failure domains.
+
+The Compose project exposes no host ports, creates an internal network and keeps data within
+disposable container filesystems. HDFS file permissions and hostname registration checks are
+disabled for this synthetic environment. It does not use YARN, a high-availability NameNode or
+cloud storage. [HDFS commands](https://hadoop.apache.org/docs/r3.4.3/hadoop-project-dist/hadoop-hdfs/HDFSCommands.html)

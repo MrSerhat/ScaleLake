@@ -1,0 +1,63 @@
+x-hdfs: &hdfs
+  image: apache/hadoop:3.4.3@sha256:127774dadab40ce84df7ac668a7a8c99945688b3fe336f1388f4477ca33e1529
+  platform: linux/amd64
+  entrypoint: ["/bin/bash", "-ec"]
+  environment:
+    HADOOP_CONF_DIR: /lab/hadoop
+    HADOOP_HEAPSIZE_MAX: 384m
+  volumes:
+    - ./hadoop:/lab/hadoop:ro
+  mem_limit: 768m
+  cpus: 1
+
+x-spark: &spark
+  image: ${SCALELAKE_SPARK_IMAGE:?Run the ScaleLake distributed command}
+  platform: linux/amd64
+  environment:
+    SPARK_DAEMON_MEMORY: 256m
+    PYSPARK_PYTHON: python3
+  mem_limit: 1280m
+  cpus: 1
+
+x-worker: &worker
+  <<: *spark
+  command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "--cores", "1", "--memory", "512m", "--work-dir", "/tmp/spark-work", "spark://spark-master:7077"]
+
+services:
+  namenode:
+    <<: *hdfs
+    hostname: namenode
+    command: ["hdfs namenode -format -force -nonInteractive && exec hdfs namenode"]
+  datanode-a:
+    <<: *hdfs
+    hostname: datanode-a
+    command: ["exec hdfs datanode"]
+  datanode-b:
+    <<: *hdfs
+    hostname: datanode-b
+    command: ["exec hdfs datanode"]
+  spark-master:
+    <<: *spark
+    hostname: spark-master
+    mem_limit: 512m
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
+  worker-a:
+    <<: *worker
+    hostname: worker-a
+  worker-b:
+    <<: *worker
+    hostname: worker-b
+  driver:
+    <<: *spark
+    hostname: driver
+    environment:
+      PYSPARK_PYTHON: python3
+      PYTHONPATH: /project
+    volumes:
+      - ../scalelake:/project/scalelake:ro
+    mem_limit: 1536m
+    cpus: 2
+
+networks:
+  default:
+    internal: true
